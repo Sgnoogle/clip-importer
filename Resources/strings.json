@@ -224,7 +224,10 @@
       "Both": "Entrambi",
       "{0} only": "Solo {0}",
       "Choose which files to import from {0} photos. When moving, the other file stays where it is.": "Scegli quali file importare delle foto {0}. Se sposti, l'altro file resta dov'è.",
-      " · {0} files left where they were": " · file {0} lasciati dov'erano"
+      " · {0} files left where they were": " · file {0} lasciati dov'erano",
+      "Rotate right (R)": "Ruota a destra (R)",
+      "Rotate left (⇧R)": "Ruota a sinistra (⇧R)",
+      "Rotate left (Shift+R)": "Ruota a sinistra (Maiusc+R)"
     },
     "es": {
       " (moved to the Trash)": " (a la Papelera)",
@@ -437,7 +440,10 @@
       "Both": "Ambos",
       "{0} only": "Solo {0}",
       "Choose which files to import from {0} photos. When moving, the other file stays where it is.": "Elige qué archivos importar de las fotos {0}. Al mover, el otro archivo se queda donde está.",
-      " · {0} files left where they were": " · archivos {0} sin mover"
+      " · {0} files left where they were": " · archivos {0} sin mover",
+      "Rotate right (R)": "Girar a la derecha (R)",
+      "Rotate left (⇧R)": "Girar a la izquierda (⇧R)",
+      "Rotate left (Shift+R)": "Girar a la izquierda (Mayús+R)"
     },
     "fr": {
       " (moved to the Trash)": " (placé dans la Corbeille)",
@@ -650,7 +656,10 @@
       "Both": "Les deux",
       "{0} only": "{0} seul",
       "Choose which files to import from {0} photos. When moving, the other file stays where it is.": "Choisissez les fichiers à importer pour les photos {0}. En déplaçant, l'autre fichier reste où il est.",
-      " · {0} files left where they were": " · fichiers {0} laissés sur place"
+      " · {0} files left where they were": " · fichiers {0} laissés sur place",
+      "Rotate right (R)": "Faire pivoter à droite (R)",
+      "Rotate left (⇧R)": "Faire pivoter à gauche (⇧R)",
+      "Rotate left (Shift+R)": "Faire pivoter à gauche (Maj+R)"
     },
     "de": {
       " (moved to the Trash)": " (in den Papierkorb)",
@@ -863,7 +872,10 @@
       "Both": "Beide",
       "{0} only": "Nur {0}",
       "Choose which files to import from {0} photos. When moving, the other file stays where it is.": "Wähle, welche Dateien von {0}-Fotos importiert werden. Beim Bewegen bleibt die andere Datei, wo sie ist.",
-      " · {0} files left where they were": " · {0}-Dateien nicht bewegt"
+      " · {0} files left where they were": " · {0}-Dateien nicht bewegt",
+      "Rotate right (R)": "Nach rechts drehen (R)",
+      "Rotate left (⇧R)": "Nach links drehen (⇧R)",
+      "Rotate left (Shift+R)": "Nach links drehen (Umschalt+R)"
     },
     "pt": {
       " (moved to the Trash)": " (para a Lixeira)",
@@ -1076,7 +1088,10 @@
       "Both": "Ambos",
       "{0} only": "Só {0}",
       "Choose which files to import from {0} photos. When moving, the other file stays where it is.": "Escolha quais arquivos importar das fotos {0}. Ao mover, o outro arquivo fica onde está.",
-      " · {0} files left where they were": " · arquivos {0} não movidos"
+      " · {0} files left where they were": " · arquivos {0} não movidos",
+      "Rotate right (R)": "Girar para a direita (R)",
+      "Rotate left (⇧R)": "Girar para a esquerda (⇧R)",
+      "Rotate left (Shift+R)": "Girar para a esquerda (Shift+R)"
     },
     "ru": {
       " (moved to the Trash)": " (в Корзину)",
@@ -1322,7 +1337,10 @@
       "Both": "Оба",
       "{0} only": "Только {0}",
       "Choose which files to import from {0} photos. When moving, the other file stays where it is.": "Выберите, какие файлы импортировать для фото {0}. При перемещении другой файл остаётся на месте.",
-      " · {0} files left where they were": " · файлы {0} остались на месте"
+      " · {0} files left where they were": " · файлы {0} остались на месте",
+      "Rotate right (R)": "Повернуть вправо (R)",
+      "Rotate left (⇧R)": "Повернуть влево (⇧R)",
+      "Rotate left (Shift+R)": "Повернуть влево (Shift+R)"
     },
     "ja": {
       " (moved to the Trash)": " (ゴミ箱へ)",
@@ -1535,7 +1553,10 @@
       "Both": "両方",
       "{0} only": "{0}のみ",
       "Choose which files to import from {0} photos. When moving, the other file stays where it is.": "{0}の写真から読み込むファイルを選びます。移動する場合、もう一方のファイルは元の場所に残ります。",
-      " · {0} files left where they were": " · {0}ファイルは元の場所に残しました"
+      " · {0} files left where they were": " · {0}ファイルは元の場所に残しました",
+      "Rotate right (R)": "右に回転 (R)",
+      "Rotate left (⇧R)": "左に回転 (⇧R)",
+      "Rotate left (Shift+R)": "左に回転 (Shift+R)"
     },
     "ko": {
       " (moved to the Trash)": " (휴지통으로)",
@@ -1748,7 +1769,10 @@
       "Both": "둘 다",
       "{0} only": "{0}만",
       "Choose which files to import from {0} photos. When moving, the other file stays where it is.": "{0} 사진에서 가져올 파일을 선택하세요. 이동할 때 다른 파일은 원래 위치에 남습니다.",
-      " · {0} files left where they were": " · {0} 파일은 원래 위치에 남김"
+      " · {0} files left where they were": " · {0} 파일은 원래 위치에 남김",
+      "Rotate right (R)": "오른쪽으로 회전 (R)",
+      "Rotate left (⇧R)": "왼쪽으로 회전 (⇧R)",
+      "Rotate left (Shift+R)": "왼쪽으로 회전 (Shift+R)"
     },
     "zh": {
       " (moved to the Trash)": " (移到废纸篓)",
@@ -1961,7 +1985,10 @@
       "Both": "两者",
       "{0} only": "仅 {0}",
       "Choose which files to import from {0} photos. When moving, the other file stays where it is.": "选择从 {0} 照片中导入哪些文件。移动时，另一个文件会保留在原处。",
-      " · {0} files left where they were": " · {0} 文件保留在原处"
+      " · {0} files left where they were": " · {0} 文件保留在原处",
+      "Rotate right (R)": "向右旋转 (R)",
+      "Rotate left (⇧R)": "向左旋转 (⇧R)",
+      "Rotate left (Shift+R)": "向左旋转 (Shift+R)"
     }
   }
 }

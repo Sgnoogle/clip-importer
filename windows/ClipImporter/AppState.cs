@@ -39,6 +39,7 @@ public sealed class AppState : Observable
     readonly HashSet<string> rangeBase = new(StringComparer.OrdinalIgnoreCase);
     HashSet<string> importedKeys = ImportedStore.Load();
     Dictionary<string, Flag> flags = FlagStore.Load();
+    Dictionary<string, int> rotations = RotationStore.Load();
     FolderWatcher? watcher;
     int rescanToken;
     bool pendingRescan;
@@ -217,6 +218,7 @@ public sealed class AppState : Observable
                 it.IsSelected = selection.Contains(it.Clip.Path);
                 it.IsImported = IsImported(it.Clip);
                 it.Flag = FlagOf(it.Clip);
+                it.Rotation = RotationOf(it.Clip);
             }
             sec.AllSelected = sec.Items.Count > 0 && sec.Items.All(i => i.IsSelected);
         }
@@ -662,6 +664,25 @@ public sealed class AppState : Observable
         if (selection.Contains(clip.Path) && selection.Count > 1) { FlagSelection(f); return; }
         if (f == Flag.None) flags.Remove(clip.Key); else flags[clip.Key] = f;
         FlagStore.Save(flags);
+        RefreshItemStates();
+    }
+
+    // MARK: Rotazione (R / Maiusc+R)
+
+    /// <summary>Rotazione scelta a mano, in gradi in senso orario (0, 90, 180, 270).</summary>
+    public int RotationOf(Clip c) => rotations.TryGetValue(c.Key, out var r) ? r : 0;
+
+    /// <summary>Ruota la miniatura delle clip selezionate (90 = a destra, -90 = a sinistra). Il file non cambia.</summary>
+    public void RotateSelection(int degrees)
+    {
+        var list = SelectedClips;
+        if (list.Count == 0) { SystemSounds.Beep.Play(); return; }
+        foreach (var c in list)
+        {
+            int r = (((RotationOf(c) + degrees) % 360) + 360) % 360;
+            if (r == 0) rotations.Remove(c.Key); else rotations[c.Key] = r;
+        }
+        RotationStore.Save(rotations);
         RefreshItemStates();
     }
 

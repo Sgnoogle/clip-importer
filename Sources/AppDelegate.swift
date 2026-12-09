@@ -60,8 +60,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 }
                 return nil
             }
+            // R ruota a destra, ⇧R a sinistra (per le clip verticali che la fotocamera non segna)
+            if mods == [.shift], event.charactersIgnoringModifiers?.lowercased() == "r" { self.state.rotateSelection(by: -90); return nil }
             guard mods.isEmpty else { return event }
             switch event.charactersIgnoringModifiers?.lowercased() {
+            case "r": self.state.rotateSelection(by: 90); return nil
             case "p": self.state.flagSelection(.pick); return nil
             case "x": self.state.flagSelection(.reject); return nil
             case "u": self.state.flagSelection(nil); return nil
@@ -276,6 +279,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         add(editMenu, L("Select all"), #selector(selectAllAction(_:)), key: "a")
         add(editMenu, L("Select only new"), #selector(selectNewAction), key: "a", modifiers: [.command, .shift])
         add(editMenu, L("Deselect all"), #selector(selectNoneAction), key: "a", modifiers: [.command, .option])
+        editMenu.addItem(.separator())
+        add(editMenu, L("Rotate right (R)"), #selector(rotateRightAction))
+        add(editMenu, L("Rotate left (⇧R)"), #selector(rotateLeftAction))
         addSubmenu(main, L("Edit"), editMenu)
 
         let flagMenu = NSMenu(title: L("Flags"))
@@ -311,6 +317,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func pickAction() { state.flagSelection(.pick) }
     @objc private func rejectAction() { state.flagSelection(.reject) }
     @objc private func unflagAction() { state.flagSelection(nil) }
+    @objc private func rotateRightAction() { state.rotateSelection(by: 90) }
+    @objc private func rotateLeftAction() { state.rotateSelection(by: -90) }
     @objc private func selectPicksAction() { state.selectFlagged(.pick) }
     @objc private func selectRejectsAction() { state.selectFlagged(.reject) }
     @objc private func deleteRejectedAction() { state.deleteRejected() }
@@ -330,7 +338,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return n > 0 && state.progress == nil && !inText
         case #selector(copyAction(_:)):
             return inText || !state.selection.isEmpty
-        case #selector(pickAction), #selector(rejectAction), #selector(unflagAction):
+        case #selector(pickAction), #selector(rejectAction), #selector(unflagAction),
+             #selector(rotateRightAction), #selector(rotateLeftAction):
             return !state.selection.isEmpty
         case #selector(deleteRejectedAction):
             item.title = (state.current?.isVolume ?? true) ? L("Delete rejected from card…") : L("Move rejected to Trash")

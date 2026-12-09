@@ -31,8 +31,11 @@ public static class Thumbnails
             ImageSource? image = null;
             double? duration = null;
             if (clip.ThumbnailPath != null) image = LoadFile(clip.ThumbnailPath, 480);
+            // La miniatura Sony è sempre orizzontale: se il video dice di essere girato in verticale
+            // (fotocamere più recenti, telefoni) la si raddrizza.
+            bool sonyLandscape = !clip.IsPhoto && image != null && image.Width > image.Height;
             StorageFile? file = null;
-            if (image == null || (!clip.IsPhoto && clip.Duration == null))
+            if (image == null || sonyLandscape || (!clip.IsPhoto && clip.Duration == null))
             {
                 try { file = await StorageFile.GetFileFromPathAsync(clip.Path); } catch { }
             }
@@ -56,6 +59,22 @@ public static class Thumbnails
                 {
                     var props = await file.Properties.GetVideoPropertiesAsync();
                     if (props.Duration.TotalSeconds > 0) duration = props.Duration.TotalSeconds;
+                }
+                catch { }
+            }
+            if (sonyLandscape && file != null)
+            {
+                try
+                {
+                    var props = await file.Properties.GetVideoPropertiesAsync();
+                    int angle = props.Orientation switch
+                    {
+                        VideoOrientation.Rotate90 => 90,
+                        VideoOrientation.Rotate180 => 180,
+                        VideoOrientation.Rotate270 => 270,
+                        _ => 0,
+                    };
+                    if (angle != 0) image = Rotate(image, angle);
                 }
                 catch { }
             }
@@ -99,6 +118,20 @@ public static class Thumbnails
             return bmp;
         }
         catch { return null; }
+    }
+
+    /// <summary>La stessa immagine girata di 90/180/270 gradi in senso orario.</summary>
+    public static ImageSource? Rotate(ImageSource? src, int degrees)
+    {
+        int d = ((degrees % 360) + 360) % 360;
+        if (d == 0 || src is not BitmapSource b) return src;
+        try
+        {
+            var r = new TransformedBitmap(b, new RotateTransform(d));
+            r.Freeze();
+            return r;
+        }
+        catch { return src; }
     }
 
     /// <summary>Versione in bianco e nero (per le scartate).</summary>

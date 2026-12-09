@@ -467,6 +467,24 @@ enum FlagStore {
     }
 }
 
+/// Rotazione scelta a mano (gradi in senso orario: 90, 180, 270), ricordata come le etichette.
+/// Serve per le fotocamere che non segnano se una clip è verticale (es. α6400): tocca solo la miniatura,
+/// mai il file.
+enum RotationStore {
+    static var fileURL: URL { ImportedStore.fileURL.deletingLastPathComponent().appendingPathComponent("rotations.json") }
+
+    static func load() -> [String: Int] {
+        guard let data = try? Data(contentsOf: fileURL),
+              let map = try? JSONDecoder().decode([String: Int].self, from: data) else { return [:] }
+        return map
+    }
+
+    static func save(_ rotations: [String: Int]) {
+        guard let data = try? JSONEncoder().encode(rotations) else { return }
+        try? data.write(to: fileURL, options: .atomic)
+    }
+}
+
 /// Avvio automatico all'accesso tramite un LaunchAgent dell'utente.
 /// L'app parte con --background: resta nella barra dei menu senza aprire finestre.
 enum LoginItem {

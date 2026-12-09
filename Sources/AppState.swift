@@ -14,6 +14,7 @@ final class AppState: ObservableObject {
     @Published var selection: Set<URL> = []
     @Published var importedKeys: Set<String> = ImportedStore.load()
     @Published var flags: [String: Flag] = FlagStore.load()
+    @Published var rotations: [String: Int] = RotationStore.load()
     /// Clip da portare in vista (frecce ← →)
     @Published var scrollTarget: URL?
     /// Cambia a ogni apertura di una sorgente (vedi ClipGrid)
@@ -228,6 +229,29 @@ final class AppState: ObservableObject {
         if selection.contains(clip.id) && selection.count > 1 { flagSelection(f); return }
         flags[ImportedStore.key(clip)] = f
         FlagStore.save(flags)
+    }
+
+    // MARK: - Rotazione (R / ⇧R)
+
+    /// Rotazione scelta a mano, in gradi in senso orario (0, 90, 180, 270).
+    func rotation(_ clip: Clip) -> Int { rotations[ImportedStore.key(clip)] ?? 0 }
+
+    /// Ruota la miniatura delle clip selezionate (90 = a destra, -90 = a sinistra). Il file non cambia.
+    func rotateSelection(by degrees: Int) {
+        let list = selectedClips
+        guard !list.isEmpty else { NSSound.beep(); return }
+        for clip in list {
+            let key = ImportedStore.key(clip)
+            let r = (((rotations[key] ?? 0) + degrees) % 360 + 360) % 360
+            rotations[key] = r == 0 ? nil : r
+        }
+        RotationStore.save(rotations)
+    }
+
+    /// Dal menu contestuale: agisce sulla selezione se la clip ne fa parte, altrimenti solo su lei.
+    func rotate(_ clip: Clip, by degrees: Int) {
+        if !selection.contains(clip.id) { selection = [clip.id] }
+        rotateSelection(by: degrees)
     }
 
     /// Riga sotto il nome della sorgente: con una selezione, ricorda i tasti utili.

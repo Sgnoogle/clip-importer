@@ -123,6 +123,13 @@ public static class SelfTest
         Check(photo != null && photo.Companions.Count == 1 && photo.Badge == "RAW + JPEG", $"RAW+JPEG paired ({photo?.Badge}, {photo?.Companions.Count})");
         Check(photo?.Resolution == "600×400", $"photo resolution from header ({photo?.Resolution})");
         Check(Thumbnails.LoadFile(video?.ThumbnailPath ?? "", 200) != null, "thumbnail decodes");
+        // Rotazione a mano: una miniatura orizzontale girata di 90° diventa verticale, di 180° resta orizzontale
+        var thumbImg = Thumbnails.LoadFile(video?.ThumbnailPath ?? "", 200);
+        var turned = Thumbnails.Rotate(thumbImg, 90);
+        Check(thumbImg != null && turned != null && thumbImg.Width > thumbImg.Height && turned.Height > turned.Width,
+              $"rotate 90° makes the thumbnail vertical ({thumbImg?.Width}x{thumbImg?.Height} -> {turned?.Width}x{turned?.Height})");
+        var flipped = Thumbnails.Rotate(thumbImg, -180);
+        Check(flipped != null && flipped.Width > flipped.Height, "rotate 180° keeps it horizontal");
 
         var hashes = new Dictionary<string, string>
         {

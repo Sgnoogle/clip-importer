@@ -303,6 +303,9 @@ public partial class MainWindow : Window
         menu.Items.Add(Item(flag == Flag.Reject ? L("Rejected ✓ (X)") : L("Mark as rejected (X)"), () => { Focus(); if (flag != Flag.Reject || state.SelectionCount > 1) state.FlagSelection(Flag.Reject); }));
         if (flag != Flag.None) menu.Items.Add(Item(L("Remove flag (U)"), () => { Focus(); state.FlagSelection(Flag.None); }));
         menu.Items.Add(new Separator());
+        menu.Items.Add(Item(L("Rotate right (R)"), () => { Focus(); state.RotateSelection(90); }));
+        menu.Items.Add(Item(L("Rotate left (Shift+R)"), () => { Focus(); state.RotateSelection(-90); }));
+        menu.Items.Add(new Separator());
         bool imported = item.IsImported;
         menu.Items.Add(Item(imported ? L("Mark as not imported") : L("Mark as already imported"), () => state.SetImported(clip, !imported)));
         menu.Items.Add(new Separator());
@@ -358,6 +361,8 @@ public partial class MainWindow : Window
             case Key.P: state.FlagSelection(Flag.Pick); e.Handled = true; break;
             case Key.X: state.FlagSelection(Flag.Reject); e.Handled = true; break;
             case Key.U: state.FlagSelection(Flag.None); e.Handled = true; break;
+            // R ruota a destra, Maiusc+R a sinistra (per le clip verticali che la fotocamera non segna)
+            case Key.R: state.RotateSelection(shift ? -90 : 90); e.Handled = true; break;
             case Key.Space: Preview(); e.Handled = true; break;
             case Key.Delete: case Key.Back: state.DeleteSelection(); e.Handled = true; break;
             case Key.Escape: state.SelectNone(); e.Handled = true; break;

@@ -113,6 +113,30 @@ public static class FlagStore
     }
 }
 
+/// <summary>
+/// Rotazione scelta a mano (gradi in senso orario: 90, 180, 270), ricordata come le etichette.
+/// Serve per le fotocamere che non segnano se una clip è verticale (es. α6400): tocca solo la miniatura, mai il file.
+/// </summary>
+public static class RotationStore
+{
+    static string FilePath => AppPaths.File("rotations.json");
+
+    public static Dictionary<string, int> Load()
+    {
+        try
+        {
+            var raw = JsonSerializer.Deserialize<Dictionary<string, int>>(File.ReadAllText(FilePath)) ?? new();
+            return raw.Where(kv => kv.Value is 90 or 180 or 270).ToDictionary(kv => kv.Key, kv => kv.Value);
+        }
+        catch { return new Dictionary<string, int>(); }
+    }
+
+    public static void Save(Dictionary<string, int> rotations)
+    {
+        try { AppPaths.WriteAtomic(FilePath, JsonSerializer.Serialize(rotations)); } catch { }
+    }
+}
+
 /// <summary>Impostazioni (salvate in %AppData%\Clip Importer\settings.json).</summary>
 public sealed class Settings
 {

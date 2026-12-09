@@ -70,7 +70,7 @@ LEGGIMI.md          Italian readme (not linked from README by maintainer's choic
 - Local .NET install on the Mac was **blocked by the sandbox**; don't retry. Build and test happen on GitHub Actions
   (`windows-latest`) on every push touching `windows/`, the workflow or `Resources/strings.json`.
 - The workflow: build, translation check (every `L()` key exists, placeholders match in all languages),
-  `ClipImporter.exe --selftest <dir>` (47 checks on a fake Sony card: scan, RAW+JPEG, verified move, MEDIAPRO
+  `ClipImporter.exe --selftest <dir>` (49 checks on a fake Sony card: scan, RAW+JPEG, verified move, MEDIAPRO
   cleanup, cancel, skip identical, all languages), a window smoke test, then single-file self-contained publish
   for win-x64 and win-arm64.
 - Watch runs with `gh run list` / `gh run watch <id>` / `gh run view <id> --log-failed`. Failed runs email the
@@ -184,6 +184,18 @@ Never `git add -A` blindly: subagent worktrees live in `.claude/` (now in `.giti
     to the same folder removes it. Test with a file over 4 GB (a sparse one made with `truncate` is enough), not
     just small fixtures.
 
+19. **Vertical clips and photos** (2026-12-09, maintainer request: "show vertical clips vertical, centered in the 16:9 box").
+    Found on the real card (α6400, 108 clips, many shot vertical for Shorts): **the α6400 does not record orientation for
+    video** (XML identical in structure, no track rotation, nothing in the rtmd stream). Photos do have EXIF orientation
+    (6/8) and were already shown upright. So: (a) every thumbnail taller than wide (photo or clip) is shown whole
+    (`fit` / `Uniform`) centered in the black 16:9 box, otherwise it fills; (b) automatic: if a video carries a rotation
+    (newer Sony bodies, phones) the frame generator applies it, and a landscape Sony THMBNL thumbnail is turned by that
+    angle (Mac `ThumbnailLoader.recordedRotation`, Windows `VideoProperties.Orientation`); (c) manual: **R rotates right,
+    ⇧R (Shift+R) left**, on the whole selection, also in the context menu and (Mac) the Edit menu. ⌘R was taken
+    (Refresh) and ⌘[ ⌘] are awkward on Italian keyboards, hence plain R like P/X/U. Stored in `rotations.json`
+    (key like flags, degrees clockwise). **Only the thumbnail turns, never the file** (import stays byte-identical).
+    The rotation is not in the hint line under the source name (Russian already truncates there).
+
 ## Open items / ideas
 
 - **Windows has not been tested on a real PC with a real card yet** (maintainer will test later). Unverified:
@@ -194,4 +206,6 @@ Never `git add -A` blindly: subagent worktrees live in `.claude/` (now in `.giti
 - Apps are unsigned (Gatekeeper "Open Anyway" / SmartScreen "Run anyway"). Signing would need paid certificates.
 - Translations not reviewed by native speakers.
 - Mac: Russian summary line truncates at narrow widths (full text visible when the window is wider).
+- Possible future: write the manual rotation into the imported file's metadata (so editors open it vertical)? Would
+  change the copy, so not done; ask the maintainer first.
 - Possible future: hover-scrub on Windows, grid virtualization, more camera models confirmed (ask users to open issues).

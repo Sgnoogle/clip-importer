@@ -265,7 +265,8 @@ struct ClipGrid: View {
     @ViewBuilder
     private func cell(_ clip: Clip) -> some View {
         let imported = state.isImported(clip)
-        ClipCell(clip: clip, selected: state.selection.contains(clip.id), imported: imported, flag: state.flag(clip))
+        ClipCell(clip: clip, selected: state.selection.contains(clip.id), imported: imported, flag: state.flag(clip),
+                 rotation: state.rotation(clip))
             .id(clip.id)
             .onTapGesture { state.click(clip) }
             // Trascina la clip nel Finder o direttamente in DaVinci Resolve
@@ -289,6 +290,9 @@ struct ClipGrid: View {
                 Button(flag == .pick ? L("Picked ✓ (P)") : L("Mark as picked (P)")) { flagOne(clip, .pick) }
                 Button(flag == .reject ? L("Rejected ✓ (X)") : L("Mark as rejected (X)")) { flagOne(clip, .reject) }
                 if flag != nil { Button(L("Remove flag (U)")) { flagOne(clip, nil) } }
+                Divider()
+                Button(L("Rotate right (R)")) { state.rotate(clip, by: 90) }
+                Button(L("Rotate left (⇧R)")) { state.rotate(clip, by: -90) }
                 Divider()
                 Button(imported ? L("Mark as not imported") : L("Mark as already imported")) {
                     state.setImported(clip, !imported)
@@ -332,6 +336,7 @@ struct ClipCell: View {
     let selected: Bool
     let imported: Bool
     var flag: Flag? = nil
+    var rotation = 0            // scelta a mano (R / ⇧R), in gradi in senso orario
     var forceHover = false      // solo per le anteprime di prova
 
     @State private var thumb: NSImage?
@@ -419,10 +424,11 @@ struct ClipCell: View {
         Color.black
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
             .overlay {
-                if let image = scrubImage ?? thumb {
-                    // Le foto verticali si vedono intere, senza tagliare teste e piedi
+                if let source = scrubImage ?? thumb {
+                    let image = ThumbnailLoader.rotated(source, by: rotation)
+                    // Foto e clip verticali si vedono intere, al centro del riquadro, senza tagliare teste e piedi
                     // Le scartate in bianco e nero: si vede al volo che sono fuori gioco
-                    if clip.isPhoto && image.size.height > image.size.width {
+                    if image.size.height > image.size.width {
                         Image(nsImage: image).resizable().scaledToFit().saturation(flag == .reject ? 0 : 1).opacity(dim)
                     } else {
                         Image(nsImage: image).resizable().scaledToFill().saturation(flag == .reject ? 0 : 1).opacity(dim)
@@ -630,9 +636,14 @@ enum ThumbnailLoader {
     static func load(_ clip: Clip) async -> Result {
         if let cached = cache.object(forKey: clip.contentKey as NSString) { return Result(image: cached, duration: nil) }
         let result = await Task.detached(priority: .utility) { () -> Result in
-            // 1) Miniatura già pronta di Sony: istantanea
+            // 1) Miniatura già pronta di Sony: istantanea. Se il video dice di essere girato in verticale
+            //    (fotocamere più recenti, telefoni) e la miniatura è ancora orizzontale, la si raddrizza.
             if let t = clip.thumbnailURL, let image = NSImage(contentsOf: t) {
-                return Result(image: image, duration: nil)
+                var angle = 0
+                if clip.canPreview, image.size.width > image.size.height {
+                    angle = await recordedRotation(of: clip.url)
+                }
+                return Result(image: rotated(image, by: angle), duration: nil)
             }
             if clip.isPhoto { return Result(image: photoThumbnail(clip.url), duration: nil) }
             guard clip.canPreview else { return Result(image: nil, duration: nil) }
@@ -643,8 +654,8 @@ enum ThumbnailLoader {
                 duration = d.seconds
             }
             let gen = AVAssetImageGenerator(asset: asset)
-            gen.appliesPreferredTrackTransform = true
-            gen.maximumSize = CGSize(width: 640, height: 360)
+            gen.appliesPreferredTrackTransform = true     // le clip verticali escono già dritte
+            gen.maximumSize = CGSize(width: 640, height: 640)
             let total = clip.duration ?? duration ?? 0
             let time = CMTime(seconds: min(1.0, total * 0.1), preferredTimescale: 600)
             if let cg = try? await gen.image(at: time).image {
@@ -653,6 +664,47 @@ enum ThumbnailLoader {
             return Result(image: nil, duration: duration)
         }.value
         if let image = result.image { cache.setObject(image, forKey: clip.contentKey as NSString) }
+        return result
+    }
+
+    /// Rotazione segnata nel video (0, 90, 180, 270 in senso orario). Legge solo l'intestazione del file.
+    static func recordedRotation(of url: URL) async -> Int {
+        guard let track = try? await AVURLAsset(url: url).loadTracks(withMediaType: .video).first,
+              let t = try? await track.load(.preferredTransform) else { return 0 }
+        let degrees = Int((atan2(Double(t.b), Double(t.a)) * 180 / .pi).rounded())
+        return ((degrees % 360) + 360) % 360
+    }
+
+    /// Tiene anche l'immagine di partenza: finché la voce esiste, il suo indirizzo non può essere riusato
+    /// da un'altra immagine, quindi la chiave non confonde mai due miniature.
+    private final class Rotated {
+        let source: NSImage, result: NSImage
+        init(_ source: NSImage, _ result: NSImage) { self.source = source; self.result = result }
+    }
+    private static let rotatedCache: NSCache<NSString, Rotated> = {
+        let c = NSCache<NSString, Rotated>()
+        c.countLimit = 400
+        return c
+    }()
+
+    /// La stessa immagine girata di 90/180/270 gradi in senso orario (0 = quella originale).
+    static func rotated(_ image: NSImage, by degrees: Int) -> NSImage {
+        let d = ((degrees % 360) + 360) % 360
+        guard d != 0, let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return image }
+        let key = "\(ObjectIdentifier(image).hashValue)|\(d)" as NSString
+        if let cached = rotatedCache.object(forKey: key), cached.source === image { return cached.result }
+        let w = cg.width, h = cg.height
+        let (ow, oh) = d == 180 ? (w, h) : (h, w)
+        guard let ctx = CGContext(data: nil, width: ow, height: oh, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return image }
+        ctx.interpolationQuality = .high
+        ctx.translateBy(x: CGFloat(ow) / 2, y: CGFloat(oh) / 2)
+        ctx.rotate(by: -CGFloat(d) * .pi / 180)        // in CoreGraphics l'angolo positivo è antiorario
+        ctx.draw(cg, in: CGRect(x: -CGFloat(w) / 2, y: -CGFloat(h) / 2, width: CGFloat(w), height: CGFloat(h)))
+        guard let out = ctx.makeImage() else { return image }
+        let result = NSImage(cgImage: out, size: NSSize(width: ow, height: oh))
+        rotatedCache.setObject(Rotated(image, result), forKey: key)
         return result
     }
 
@@ -674,7 +726,7 @@ enum ThumbnailLoader {
     static func makeScrubGenerator(for url: URL) -> AVAssetImageGenerator {
         let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         gen.appliesPreferredTrackTransform = true
-        gen.maximumSize = CGSize(width: 640, height: 360)
+        gen.maximumSize = CGSize(width: 640, height: 640)
         // Tolleranza ampia = usa i fotogrammi chiave, molto più veloce dalla scheda
         let tolerance = CMTime(seconds: 0.5, preferredTimescale: 600)
         gen.requestedTimeToleranceBefore = tolerance

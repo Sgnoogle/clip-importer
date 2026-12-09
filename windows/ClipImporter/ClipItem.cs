@@ -69,13 +69,27 @@ public sealed class ClipItem : Observable
 
     public bool ShowSelectCircle => selected;
 
-    ImageSource? thumbnail, gray;
+    int rotation;
+    /// <summary>Rotazione scelta a mano (R / Maiusc+R), in gradi in senso orario.</summary>
+    public int Rotation
+    {
+        get => rotation;
+        set
+        {
+            if (!Set(ref rotation, value)) return;
+            rotated = null; gray = null;
+            Raise(nameof(DisplayImage)); Raise(nameof(IsPortrait)); Raise(nameof(ImageStretch));
+        }
+    }
+
+    ImageSource? thumbnail, rotated, gray;
     bool thumbLoaded, thumbFailed;
-    public ImageSource? DisplayImage => flag == Flag.Reject ? (gray ??= Thumbnails.Gray(thumbnail)) ?? thumbnail : thumbnail;
+    ImageSource? Upright => rotation == 0 ? thumbnail : rotated ??= Thumbnails.Rotate(thumbnail, rotation);
+    public ImageSource? DisplayImage => flag == Flag.Reject ? (gray ??= Thumbnails.Gray(Upright)) ?? Upright : Upright;
     public bool ThumbFailed => thumbFailed;
     public bool ThumbLoading => !thumbLoaded;
-    public bool IsPortrait => thumbnail is { } t && IsPhoto && t.Height > t.Width;
-    /// <summary>Le foto verticali si vedono intere, senza tagliare teste e piedi.</summary>
+    public bool IsPortrait => Upright is { } t && t.Height > t.Width;
+    /// <summary>Foto e clip verticali si vedono intere, al centro del riquadro, senza tagliare teste e piedi.</summary>
     public System.Windows.Media.Stretch ImageStretch => IsPortrait ? System.Windows.Media.Stretch.Uniform : System.Windows.Media.Stretch.UniformToFill;
 
     double? loadedDuration;
@@ -108,7 +122,7 @@ public sealed class ClipItem : Observable
         if (thumbLoaded || loading) return;
         loading = true;
         var r = await Thumbnails.LoadAsync(Clip);
-        thumbnail = r.Image; gray = null;
+        thumbnail = r.Image; rotated = null; gray = null;
         thumbFailed = r.Image == null;
         if (Clip.Duration == null) loadedDuration = r.Duration;
         thumbLoaded = true;
