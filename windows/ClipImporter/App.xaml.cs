@@ -17,6 +17,13 @@ public static class Program
         int st = Array.IndexOf(args, "--selftest");
         if (st >= 0) return SelfTest.Run(st + 1 < args.Length ? args[st + 1] : System.IO.Path.GetTempPath());
 
+        // Dopo un aggiornamento: si aspetta che la versione vecchia sia chiusa, poi si parte normalmente
+        int au = Array.IndexOf(args, "--after-update");
+        if (au >= 0 && au + 1 < args.Length && int.TryParse(args[au + 1], out int oldPid))
+        {
+            try { using var old = System.Diagnostics.Process.GetProcessById(oldPid); old.WaitForExit(15000); } catch { }
+        }
+
         // Una sola istanza: la seconda chiede alla prima di mostrare la finestra ed esce
         using var mutex = new Mutex(true, @"Local\ClipImporter.SingleInstance", out bool first);
         using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\ClipImporter.Show");
@@ -68,6 +75,13 @@ public partial class App : Application
         timer.Start();
 
         if (!Background) ShowMainWindow();
+
+        // Aggiornamenti: controllo all'avvio e ogni giorno; l'avviso compare con la finestra aperta,
+        // altrimenti un fumetto nell'area di notifica (clic = apre la finestra e l'avviso)
+        Updater.IsWindowVisible = () => window?.IsVisible == true;
+        Updater.Found += r => tray?.ShowBalloonTip(8000, L("Clip Importer {0} is available", r.Version),
+                                                  L("Click to install it."), WF.ToolTipIcon.Info);
+        Updater.Start();
     }
 
     static IEnumerable<string> CandidateDrives()
@@ -113,12 +127,25 @@ public partial class App : Application
         window.Activate();
         window.Topmost = true; window.Topmost = false;   // porta davanti anche se un'altra app ha il focus
         window.Focus();
+        // Se nel frattempo è uscita una versione nuova, lo si dice ora che la finestra è aperta
+        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.8) };
+        t.Tick += (_, _) => { t.Stop(); Updater.OfferWhenConvenient(); };
+        t.Start();
     }
 
     bool quitting;
     public void Quit()
     {
         if (!state.ConfirmQuit()) return;
+        quitting = true;
+        if (tray != null) { tray.Visible = false; tray.Dispose(); }
+        window?.Close();
+        Shutdown();
+    }
+
+    /// <summary>Chiusura per l'aggiornamento: la nuova versione è già partita e aspetta che questa esca.</summary>
+    public void QuitForUpdate()
+    {
         quitting = true;
         if (tray != null) { tray.Visible = false; tray.Dispose(); }
         window?.Close();
@@ -139,6 +166,7 @@ public partial class App : Application
         tray = new WF.NotifyIcon { Icon = icon, Text = "Clip Importer", Visible = true, ContextMenuStrip = new WF.ContextMenuStrip() };
         tray.ContextMenuStrip.Opening += (_, _) => RebuildTrayMenu(tray.ContextMenuStrip);
         tray.MouseClick += (_, e) => { if (e.Button == WF.MouseButtons.Left) ShowMainWindow(); };
+        tray.BalloonTipClicked += (_, _) => Dispatcher.BeginInvoke(ShowMainWindow);
     }
 
     void RebuildTrayMenu(WF.ContextMenuStrip menu)
@@ -150,6 +178,11 @@ public partial class App : Application
             item.Click += (_, _) => Dispatcher.BeginInvoke(action);
             menu.Items.Add(item);
             return item;
+        }
+        if (Updater.Available is { } release)
+        {
+            Add(L("Install Clip Importer {0}…", release.Version), () => Updater.Install(release)).Enabled = !Updater.Installing;
+            menu.Items.Add(new WF.ToolStripSeparator());
         }
         var open = Add(L("Open Clip Importer"), ShowMainWindow);
         open.Font = new System.Drawing.Font(open.Font, System.Drawing.FontStyle.Bold);
@@ -169,6 +202,8 @@ public partial class App : Application
         menu.Items.Add(new WF.ToolStripSeparator());
         Add(L("Open when a card is inserted"), () => state.AutoOpen = !state.AutoOpen).Checked = state.AutoOpen;
         Add(L("Start at login"), () => state.LaunchAtLogin = !state.LaunchAtLogin).Checked = state.LaunchAtLogin;
+        Add(L("Check for updates automatically"), () => Updater.AutoCheck = !Updater.AutoCheck).Checked = Updater.AutoCheck;
+        Add(L("Check for updates…"), async () => await Updater.Check(manual: true));
         menu.Items.Add(new WF.ToolStripSeparator());
         Add(L("Quit Clip Importer"), Quit);
     }

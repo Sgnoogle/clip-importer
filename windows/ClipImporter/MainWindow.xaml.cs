@@ -157,6 +157,8 @@ public partial class MainWindow : Window
         menu.Items.Add(new Separator());
         menu.Items.Add(Item(L("Open automatically when a card is inserted"), () => state.AutoOpen = !state.AutoOpen, state.AutoOpen));
         menu.Items.Add(Item(L("Start at login"), () => state.LaunchAtLogin = !state.LaunchAtLogin, state.LaunchAtLogin));
+        menu.Items.Add(Item(L("Check for updates automatically"), () => Updater.AutoCheck = !Updater.AutoCheck, Updater.AutoCheck));
+        menu.Items.Add(Item(L("Check for updates…"), async () => await Updater.Check(manual: true)));
         Open((FrameworkElement)sender, menu);
     }
 

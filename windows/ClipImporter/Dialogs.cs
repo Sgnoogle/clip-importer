@@ -51,6 +51,17 @@ public static class Dialogs
         return (result == actionButton, page.Verification?.Checked ?? false);
     }
 
+    /// <summary>Nuova versione: tre pulsanti (installa / più tardi / salta). Restituisce 0, 1 o 2.</summary>
+    public static int Update(string title, string message, string install, string later, string skip)
+    {
+        var a = new WF.TaskDialogButton(install);
+        var b = new WF.TaskDialogButton(later);
+        var c = new WF.TaskDialogButton(skip);
+        var page = new WF.TaskDialogPage { Heading = title, Text = message, Icon = WF.TaskDialogIcon.Information, Buttons = { a, b, c }, DefaultButton = a };
+        var r = Show(page);
+        return r == a ? 0 : r == c ? 2 : 1;
+    }
+
     /// <summary>Due scelte (es. "Continua a importare" / "Interrompi ed esci"); true = seconda.</summary>
     public static bool Choose(string title, string message, string first, string second)
     {

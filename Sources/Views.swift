@@ -809,6 +809,9 @@ struct ImportBar: View {
                 Divider()
                 Toggle(L("Open automatically when a card is inserted"), isOn: $state.autoOpen)
                 Toggle(L("Start at login"), isOn: $state.launchAtLogin)
+                Toggle(L("Check for updates automatically"), isOn: Binding(
+                    get: { Updater.shared.autoCheck }, set: { Updater.shared.autoCheck = $0 }))
+                Button(L("Check for updates…")) { Task { await Updater.shared.check(manual: true) } }
             } label: {
                 Image(systemName: "gearshape")
             }

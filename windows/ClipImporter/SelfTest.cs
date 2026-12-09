@@ -123,6 +123,27 @@ public static class SelfTest
         Check(photo != null && photo.Companions.Count == 1 && photo.Badge == "RAW + JPEG", $"RAW+JPEG paired ({photo?.Badge}, {photo?.Companions.Count})");
         Check(photo?.Resolution == "600×400", $"photo resolution from header ({photo?.Resolution})");
         Check(Thumbnails.LoadFile(video?.ThumbnailPath ?? "", 200) != null, "thumbnail decodes");
+        // Aggiornamenti: confronto versioni e lettura della risposta di GitHub (senza rete)
+        Check(Updater.IsNewer("1.10", "1.9") && Updater.IsNewer("1.8.1", "1.8") && !Updater.IsNewer("1.8.0.0", "1.8") && !Updater.IsNewer("1.7.1", "1.8"),
+              "update: version comparison");
+        var rel = Updater.Parse("{\"tag_name\":\"v2.0\",\"html_url\":\"https://x/r\",\"body\":\"## What's new\\n- **A** thing\\n\\n## Download\\nzip\",\"assets\":[" +
+                                "{\"name\":\"ClipImporter.zip\",\"browser_download_url\":\"https://x/mac\"}," +
+                                "{\"name\":\"ClipImporter-Windows-x64.zip\",\"browser_download_url\":\"https://x/x64\"}," +
+                                "{\"name\":\"ClipImporter-Windows-arm64.zip\",\"browser_download_url\":\"https://x/arm\"}]}", arm64: false);
+        Check(rel.Version == "2.0" && rel.Zip == "https://x/x64" && Updater.PlainNotes(rel.Notes) == "• A thing",
+              $"update: GitHub release parsed ({rel.Version}, {rel.Zip}, {Updater.PlainNotes(rel.Notes)})");
+        Check(Updater.Parse("{\"tag_name\":\"v2.0\",\"assets\":[{\"name\":\"ClipImporter-Windows-arm64.zip\",\"browser_download_url\":\"https://x/arm\"}]}", arm64: true).Zip == "https://x/arm",
+              "update: ARM zip chosen on ARM");
+        Check(Updater.IsNewer(Updater.Current, "0"), $"update: current version readable ({Updater.Current})");
+        // Sostituzione dell'exe in uso: il vecchio diventa .old, il nuovo prende il suo posto
+        var exeDir = Path.Combine(Path.GetTempPath(), "ci-update-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(exeDir);
+        var fakeExe = Path.Combine(exeDir, "ClipImporter.exe"); File.WriteAllText(fakeExe, "old");
+        var newExe = Path.Combine(exeDir, "new.exe"); File.WriteAllText(newExe, "new");
+        using (var running = new FileStream(fakeExe, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            Updater.Replace(fakeExe, newExe);
+        Check(File.ReadAllText(fakeExe) == "new" && File.ReadAllText(fakeExe + ".old") == "old", "update: exe replaced, old one kept as .old");
+
         // Rotazione a mano: una miniatura orizzontale girata di 90° diventa verticale, di 180° resta orizzontale
         var thumbImg = Thumbnails.LoadFile(video?.ThumbnailPath ?? "", 200);
         var turned = Thumbnails.Rotate(thumbImg, 90);

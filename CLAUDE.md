@@ -47,6 +47,7 @@ Sources/            Mac app
   Models.swift        Clip, Source, enums (SortKey, FolderMode, MediaFilter, Flag, DeleteMode), Fmt formatters
   Lang.swift          language detection, L(), pluralCategory()
   FolderWatcher.swift FSEvents watcher (folders AND cards)
+  Updater.swift       auto-update from GitHub releases (check, download, verify, replace app, relaunch)
 Resources/          Info.plist, AppIcon.icns, strings.json (shared translations)
 windows/            Windows app (ClipImporter.sln, ClipImporter/, strings.windows.json, README-Windows.txt, tools/)
 .github/workflows/windows.yml   Windows build + self-test + publish
@@ -82,8 +83,10 @@ LEGGIMI.md          Italian readme (not linked from README by maintainer's choic
 2. `bash build.sh && bash pacchetto.sh`, commit, push main.
 3. `git tag vX.Y && git push origin vX.Y`, then `gh release create vX.Y ~/Downloads/ClipImporter.zip ...`.
    The tag run attaches the two Windows zips to that release automatically (a few minutes later).
-4. README download buttons use `releases/latest/download/<file>`: asset names must stay
-   `ClipImporter.zip`, `ClipImporter-Windows-x64.zip`, `ClipImporter-Windows-arm64.zip`.
+4. README download buttons **and the in-app updater** use these asset names: they must stay
+   `ClipImporter.zip`, `ClipImporter-Windows-x64.zip`, `ClipImporter-Windows-arm64.zip`. The updater reads the tag
+   (`vX.Y`, compared numerically) and shows the release notes up to `## Download`: keep that layout.
+   The zip's app must have the version of the tag (the updater refuses a mismatch), so bump before packaging.
 5. Verify the three links answer (curl) before telling the maintainer it's done.
 
 Never `git add -A` blindly: subagent worktrees live in `.claude/` (now in `.gitignore`; once a gitlink got pushed).
@@ -195,6 +198,21 @@ Never `git add -A` blindly: subagent worktrees live in `.claude/` (now in `.giti
     (Refresh) and ⌘[ ⌘] are awkward on Italian keyboards, hence plain R like P/X/U. Stored in `rotations.json`
     (key like flags, degrees clockwise). **Only the thumbnail turns, never the file** (import stays byte-identical).
     The rotation is not in the hint line under the source name (Russian already truncates there).
+
+20. **Auto-update** (2026-12-09, v1.9, maintainer request). Both apps ask GitHub's API
+    (`/repos/Sgnoogle/clip-importer/releases/latest`, anonymous, no personal data) 8 s after launch and every 24 h,
+    if "Check for updates automatically" is on (default on; status/tray menu and the gear menu, plus "Check for updates…").
+    A newer version shows an alert (Install and restart / Later / Skip this version) with the release notes, but only when
+    the window is open and nothing is importing; otherwise the menu bar/tray menu gets "Install Clip Importer X…"
+    (Windows also shows a balloon). Nothing installs without a click. Install: download the zip, check it (Mac: bundle id
+    + version; Windows: ProductName + FileVersion), then Mac: a bash script waits for the app to quit, swaps the bundle
+    (rolls back on failure), strips quarantine and reopens it; Windows: the running exe is renamed to `.old` (allowed
+    while running), the new exe moved in place and started with `--after-update <pid>` (waits for the old process
+    before taking the single-instance mutex; `.old` deleted at next start). If the folder is not writable or anything
+    fails: "Open the download page". After the update a banner says "Updated to version X".
+    Tested on Mac against the real v1.8 release (download, verification, wrong version refused, swap with spaces and
+    apostrophes in the path); Windows self-test covers version compare, release parsing, x64/ARM asset, exe swap.
+    **The full click-through (old version updating itself) can only be seen at the first release after 1.9.**
 
 ## Open items / ideas
 

@@ -160,6 +160,9 @@ public sealed class Settings
     public bool MoveConfirmed { get; set; }
     public bool DidConfigureLoginItem { get; set; }
     public bool TrayHintShown { get; set; }
+    public bool AutoCheckUpdates { get; set; } = true;
+    public string? SkippedVersion { get; set; }
+    public string? JustUpdatedTo { get; set; }
     public List<string> RecentFolders { get; set; } = new();
 
     static string FilePath => AppPaths.File("settings.json");

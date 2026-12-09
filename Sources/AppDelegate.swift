@@ -110,6 +110,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         state.restoreLastFolder()
 
         if !launchedInBackground { showWindow() }
+
+        // Aggiornamenti: controllo all'avvio e ogni giorno; l'avviso compare con la finestra aperta
+        Updater.shared.isWindowVisible = { [weak self] in self?.window?.isVisible ?? false }
+        Updater.shared.start()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -152,6 +156,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         NSApp.setActivationPolicy(.regular)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // Se nel frattempo è uscita una versione nuova, lo si dice ora che la finestra è aperta
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { Updater.shared.offerWhenConvenient() }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -184,6 +190,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         guard menu === statusItem?.menu else { return }
         menu.removeAllItems()
 
+        if let release = Updater.shared.available {
+            let item = add(menu, L("Install Clip Importer {0}…", release.version), #selector(installUpdateAction))
+            item.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: nil)
+            item.isEnabled = !Updater.shared.installing
+            menu.addItem(.separator())
+        }
         add(menu, L("Open Clip Importer"), #selector(openWindowAction))
         if let p = state.progress {
             let item = NSMenuItem(title: L("Importing: {0}%", Int(p.fraction * 100)), action: nil, keyEquivalent: "")
@@ -216,6 +228,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
         add(menu, L("Open when a card is inserted"), #selector(toggleAutoOpen)).state = state.autoOpen ? .on : .off
         add(menu, L("Start at login"), #selector(toggleLogin)).state = state.launchAtLogin ? .on : .off
+        add(menu, L("Check for updates automatically"), #selector(toggleAutoUpdate)).state = Updater.shared.autoCheck ? .on : .off
+        add(menu, L("Check for updates…"), #selector(checkUpdatesAction))
         menu.addItem(.separator())
         add(menu, L("Quit Clip Importer"), #selector(NSApplication.terminate(_:)), target: NSApp)
     }
@@ -234,6 +248,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func chooseFolderAction() { state.chooseSourceFolder() }
     @objc private func toggleAutoOpen() { state.autoOpen.toggle() }
     @objc private func toggleLogin() { state.launchAtLogin.toggle() }
+    @objc private func toggleAutoUpdate() { Updater.shared.autoCheck.toggle() }
+    @objc private func checkUpdatesAction() { Task { await Updater.shared.check(manual: true) } }
+    @objc private func installUpdateAction() {
+        if let release = Updater.shared.available { Updater.shared.install(release) }
+    }
     @objc private func openCardAction(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL,
            let source = state.sources.first(where: { $0.id == url }) {
@@ -250,6 +269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let appMenu = NSMenu()
         add(appMenu, L("About Clip Importer"),
             #selector(NSApplication.orderFrontStandardAboutPanel(_:)), target: NSApp)
+        add(appMenu, L("Check for updates…"), #selector(checkUpdatesAction))
         appMenu.addItem(.separator())
         add(appMenu, L("Hide Clip Importer"), #selector(NSApplication.hide(_:)), key: "h", target: NSApp)
         appMenu.addItem(.separator())
