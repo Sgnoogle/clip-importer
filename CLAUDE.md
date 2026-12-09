@@ -71,7 +71,7 @@ LEGGIMI.md          Italian readme (not linked from README by maintainer's choic
 - Local .NET install on the Mac was **blocked by the sandbox**; don't retry. Build and test happen on GitHub Actions
   (`windows-latest`) on every push touching `windows/`, the workflow or `Resources/strings.json`.
 - The workflow: build, translation check (every `L()` key exists, placeholders match in all languages),
-  `ClipImporter.exe --selftest <dir>` (49 checks on a fake Sony card: scan, RAW+JPEG, verified move, MEDIAPRO
+  `ClipImporter.exe --selftest <dir>` (54 checks on a fake Sony card: scan, RAW+JPEG, verified move, MEDIAPRO
   cleanup, cancel, skip identical, all languages), a window smoke test, then single-file self-contained publish
   for win-x64 and win-arm64.
 - Watch runs with `gh run list` / `gh run watch <id>` / `gh run view <id> --log-failed`. Failed runs email the
