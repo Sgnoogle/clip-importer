@@ -51,7 +51,12 @@ If you shoot with a Sony camera, you've probably looked for **PlayMemories Home 
 | 🛡 **Safe** | Copies go through temporary files (an unplugged card never leaves half files), identical files are skipped, already-imported clips are remembered and marked. |
 | ⌨️ **Mac shortcuts** | `⌘C` then `⌘V`/`⌥⌘V` in Finder, `⌘⌫` delete, `⌘I` import, `⌥⌘I` import & delete from card, `⌘R` refresh, `⌘O` open folder, `⌘E` eject. |
 | 🌍 **10 languages** | English, Italian, Spanish, French, German, Portuguese, Russian, Japanese, Korean and Simplified Chinese, picked automatically from your system language. Translations live in one file, [`Resources/strings.json`](Resources/strings.json): fixes and new languages are welcome. |
-| 🪶 **Lightweight** | Native app (SwiftUI on Mac, WPF on Windows), no dependencies to install, no tracking, no network access. |
+| 🪶 **Lightweight** | Native app (SwiftUI on Mac, WPF on Windows), no dependencies to install and no tracking. Importing works offline; the Mac app can optionally check GitHub for updates. |
+| 🔄 **Updates (Mac)** | Automatic or manual GitHub release checks. Choose whether to install, postpone or skip a version; automatic checking can be disabled. |
+
+## Current development (macOS)
+
+The `main` branch includes a clearer import progress display: copying and SHA-256 verification during a move have separate progress and timing, including large clips. Card ejection now stops background scanning and previews before attempting to unmount, with an explicit ejection state in the interface. These changes are in source control and are not yet part of the downloadable release. The latest published version is still shown by the release badge above.
 
 ## Download & install
 
@@ -104,7 +109,7 @@ Windows 10 (1809 or later) or Windows 11. Most PCs need **x64**; pick ARM64 only
 2. Double-click `ClipImporter.exe`.
 3. **Windows SmartScreen will warn you the first time**, because the app isn't signed with a paid certificate. Click **More info**, then **Run anyway**.
 
-The Windows version has the same features and the same 10 languages as the Mac one. It lives in the notification area (next to the clock), opens by itself when you insert a card and can start with Windows. Windows-style shortcuts: `Ctrl+C` (then paste in File Explorer), `Del` delete, `Ctrl+I` import, `Ctrl+Alt+I` import & delete from card, `F5` refresh, `Ctrl+O` open folder, `Ctrl+E` eject, `Space` preview, `P` / `X` / `U` flags. Hold `Alt` to turn Import into Move.
+The Windows version shares the core import features and the same 10 languages as the Mac one. Mac-specific update, preview and ejection improvements may arrive separately. It lives in the notification area (next to the clock), opens by itself when you insert a card and can start with Windows. Windows-style shortcuts: `Ctrl+C` (then paste in File Explorer), `Del` delete, `Ctrl+I` import, `Ctrl+Alt+I` import & delete from card, `F5` refresh, `Ctrl+O` open folder, `Ctrl+E` eject, `Space` preview, `P` / `X` / `U` flags. Hold `Alt` to turn Import into Move.
 
 Optional, from the Microsoft Store: **HEVC Video Extensions** (to preview XAVC HS / H.265 clips) and **Raw Image Extension** (for RAW thumbnails).
 
@@ -136,7 +141,7 @@ Yes. Tick "Delete from card after copying", hold ⌥ on the Import button, or pr
 Sony's current desktop apps are part of [Imaging Edge](https://imagingedge.sony.net/en/ie-desktop.html), which is great for RAW development and tethered shooting. Clip Importer is a much smaller tool focused only on getting clips and photos off the card quickly.
 
 **Does it upload anything or need an account?**
-No. It never connects to the internet. Everything stays on your Mac.
+No account is required, and your clips and photos are processed locally. Importing does not upload media. The Mac app optionally queries GitHub for release information and downloads an update only when you choose to install it. Automatic update checks can be disabled in settings.
 
 ## Build from source
 
@@ -156,10 +161,17 @@ The code is plain SwiftUI/AppKit in [`Sources/`](Sources):
 | `AppDelegate.swift` | Menu bar item, main menu, window, keyboard shortcuts, Quick Look |
 | `AppState.swift` | App state: sources, selection, flags, import, delete |
 | `CardScanner.swift` | Detects camera cards, lists clips/photos, reads Sony XML and EXIF |
-| `Importer.swift` | Copy with progress, verification, deletion, Sony index update |
+| `Importer.swift` | Copy progress, separate SHA-256 verification, deletion and Sony index update |
+| `Updater.swift` | Optional GitHub release checks and user-approved update installation |
 | `Views.swift` | The SwiftUI interface |
 | `Models.swift`, `FolderWatcher.swift` | Data types, formatting, FSEvents folder watching |
 | `Lang.swift` | Language detection and the `L()` translation function |
+
+The macOS import regression test runs against a temporary simulated card and covers copy, duplicates, verified move, cancellation, collisions and large-file progress:
+
+```sh
+swiftc Sources/{Models,Lang,Importer}.swift Tests/ImportProgress/main.swift -o /tmp/test-clip-import && /tmp/test-clip-import
+```
 
 **Windows.** C# / WPF on .NET 8, in [`windows/`](windows):
 
