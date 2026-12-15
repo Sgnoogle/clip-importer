@@ -13,7 +13,9 @@ struct ContentView: View {
                 HeaderBar(source: source)
                 Divider()
                 Group {
-                    if state.scanning {
+                    if state.ejecting {
+                        ProgressView(L("Eject card"))
+                    } else if state.scanning {
                         ProgressView(source.isVolume ? L("Reading the card…") : L("Reading the folder…"))
                     } else if state.clips.isEmpty {
                         VStack(spacing: 14) {
@@ -44,6 +46,7 @@ struct ContentView: View {
                 WelcomeView()
             }
         }
+        .disabled(state.ejecting)
         .frame(minWidth: 980, minHeight: 560)
         .overlay(alignment: .bottom) {
             if let text = state.banner {
@@ -497,6 +500,7 @@ struct ClipCell: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 7))
+            .onDisappear { scrub(.ended, width: 0) }
             .task(id: clip.contentKey) { await loadThumbnail() }
     }
 
@@ -536,6 +540,8 @@ struct ClipCell: View {
             }
         case .ended:
             scrubTask?.cancel()
+            generator?.cancelAllCGImageGeneration()
+            generator = nil
             scrubTask = nil
             scrubFraction = nil
             scrubImage = nil
@@ -871,6 +877,10 @@ struct ProgressRow: View {
                     Text(L("{0} of {1}", progress.fileIndex + 1, progress.fileCount))
                         .foregroundStyle(.secondary)
                     Spacer()
+                    if progress.verificationStart != nil, progress.verificationSize > 0 {
+                        ProgressView(value: Double(progress.verified) / Double(progress.verificationSize))
+                            .frame(width: 100)
+                    }
                     Text(progress.detail)
                         .font(.system(size: 12).monospacedDigit())
                         .foregroundStyle(.secondary)

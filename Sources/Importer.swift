@@ -78,45 +78,50 @@ enum Importer {
         var result = ImportResult()
         let start = Date()
         let moving = o.deleteOriginals != .keep
-        // Spostando, ogni file viene anche riletto dalla destinazione per verificarlo: il doppio dei byte
-        let total = clips.reduce(Int64(0)) {
-            $0 + $1.importSize * (moving ? 2 : 1) + (o.copyProxy ? ($1.proxySize ?? 0) : 0)
-        }
-        var sonyIndexRemovals: [URL: [String]] = [:]    // M4ROOT → nomi delle clip da togliere da MEDIAPRO.XML
-        var done: Int64 = 0
-        var copied: Int64 = 0       // byte mostrati all'utente: copie vere, senza le riletture di verifica
+        let total = clips.reduce(Int64(0)) { $0 + $1.importSize + (o.copyProxy ? ($1.proxySize ?? 0) : 0) }
+        var sonyIndexRemovals: [URL: [String]] = [:]
         var lastReport = Date.distantPast
         var current = ImportProgress(fileIndex: 0, fileCount: clips.count, currentName: "",
                                      bytesDone: 0, bytesTotal: total, startedAt: start)
-        current.copiedTotal = clips.reduce(Int64(0)) { $0 + $1.importSize + (o.copyProxy ? ($1.proxySize ?? 0) : 0) }
-        // Mostrati: la parte "copia" del lavoro. Spostando, metà di ogni file è copia e metà verifica.
-        var clipWorkStart: Int64 = 0, clipCopiedStart: Int64 = 0
-        var clipShown: Int64 = 0, clipWork: Int64 = 0
 
         func report(force: Bool = false) {
             let now = Date()
             guard force || now.timeIntervalSince(lastReport) > 0.15 else { return }
             lastReport = now
-            if clipWork > 0 {
-                copied = clipCopiedStart + ImportProgress.shownBytes(work: done - clipWorkStart, of: clipWork, shown: clipShown)
-            }
-            current.bytesDone = done
-            current.copiedDone = copied
             progress(current)
+        }
+
+        func advance(_ n: Int64) {
+            if current.verificationStart != nil { current.verified += n }
+            else { current.bytesDone += n }
+            report()
+        }
+
+        func skip(_ n: Int64) {
+            current.bytesDone += n
+            current.skippedBytes += n
+        }
+
+        func checking(_ file: URL?, _ size: Int64) {
+            if let file {
+                current.verificationStart = Date()
+                current.verified = 0
+                current.verificationSize = size
+                current.currentName = file.lastPathComponent
+                current.verb = L("Verifying {0}")
+                report(force: true)
+            } else if let began = current.verificationStart {
+                // Il tempo di verifica non deve abbassare la velocità di copia dei file successivi.
+                current.startedAt.addTimeInterval(Date().timeIntervalSince(began))
+                current.verificationStart = nil
+                current.currentName = clips[current.fileIndex].name
+                current.verb = L("Importing {0}")
+            }
         }
 
         for (index, clip) in clips.enumerated() {
             if cancel.isCancelled { result.cancelled = true; break }
-            // A fine clip i byte mostrati sono esatti, qualunque strada abbia preso la clip precedente
-            if index > 0 {
-                let prev = clips[index - 1]
-                clipCopiedStart += prev.importSize + (o.copyProxy ? (prev.proxySize ?? 0) : 0)
-                copied = clipCopiedStart
-            }
-            clipWorkStart = done
-            let proxyShare = o.copyProxy ? (clip.proxySize ?? 0) : 0
-            clipShown = clip.importSize + proxyShare
-            clipWork = clip.importSize * (moving ? 2 : 1) + proxyShare
+            defer { checking(nil, 0) }
             current.fileIndex = index
             current.currentName = clip.name
             current.verb = L("Importing {0}")
@@ -130,29 +135,32 @@ enum Importer {
                 try fm.createDirectory(at: folder, withIntermediateDirectories: true)
                 var dst = folder.appendingPathComponent(targetName(for: clip, options: o))
 
-                if fm.fileExists(atPath: dst.path), fileSize(dst) == clip.size,
-                   try !moving || sameContents(clip.url, dst, cancel: cancel, onBytes: { n in done += n; report() }) {
-                    // Stesso file già presente: non lo ricopio (ma completo l'eventuale RAW mancante)
-                    done += clip.size     // spostando, sameContents ha contato la rilettura: questa è la "copia"
-                    current.verb = L("Importing {0}")
+                var existing = fm.fileExists(atPath: dst.path) && fileSize(dst) == clip.size
+                if existing && moving {
+                    checking(clip.url, clip.size * 2)
+                    existing = try sameContents(clip.url, dst, cancel: cancel, onBytes: advance)
+                    checking(nil, 0)
+                }
+                if existing {
+                    skip(clip.size)
                     let pairs = try copyCompanions(of: clip, base: dst.deletingPathExtension().lastPathComponent,
-                                                   in: folder, verify: moving, cancel: cancel) { n in done += n; report() }
+                                                   in: folder, verify: moving, cancel: cancel, checking: checking, skip: skip, onBytes: advance)
                     verifiedPairs = [(clip.url, dst)] + pairs
                     result.skipped.append(clip)
                     result.files.append(dst)
                 } else {
                     if fm.fileExists(atPath: dst.path) { dst = uniqueURL(dst) }
 
-                    let hash = try copyFile(clip.url, to: dst, hashing: moving, cancel: cancel) { n in done += n; report() }
+                    let hash = try copyFile(clip.url, to: dst, hashing: moving, cancel: cancel, onBytes: advance)
                     if moving {
-                        current.verb = L("Verifying {0}")
-                        try verify(dst, expected: hash, cancel: cancel) { n in done += n; report() }
-                        current.verb = L("Importing {0}")
+                        checking(clip.url, clip.size)
+                        try verify(dst, expected: hash, cancel: cancel, onBytes: advance)
+                        checking(nil, 0)
                     }
                     let dstBase = dst.deletingPathExtension().lastPathComponent
                     // RAW abbinato al JPEG: stesso nome, così restano accoppiati in Lightroom/Capture One
                     let pairs = try copyCompanions(of: clip, base: dstBase, in: folder, verify: moving,
-                                                   cancel: cancel) { n in done += n; report() }
+                                                   cancel: cancel, checking: checking, skip: skip, onBytes: advance)
                     verifiedPairs = [(clip.url, dst)] + pairs
                     result.imported.append(clip)
                     result.files.append(dst)
@@ -173,9 +181,9 @@ enum Importer {
                     do {
                         try fm.createDirectory(at: proxyDir, withIntermediateDirectories: true)
                         if fm.fileExists(atPath: proxyDst.path) {
-                            done += proxyBytes
+                            skip(proxyBytes)
                         } else {
-                            try copyFile(proxy, to: proxyDst, cancel: cancel) { n in done += n; report() }
+                            try copyFile(proxy, to: proxyDst, cancel: cancel, onBytes: advance)
                         }
                     } catch is CancellationError {
                         throw CancellationError()
@@ -288,23 +296,29 @@ enum Importer {
     /// Restituisce le coppie origine → copia (verificate, se `verify`).
     @discardableResult
     static func copyCompanions(of clip: Clip, base: String, in folder: URL, verify mustVerify: Bool,
-                               cancel: CancelFlag, onBytes: (Int64) -> Void) throws -> [(src: URL, dst: URL)] {
+                               cancel: CancelFlag, checking: (URL?, Int64) -> Void, skip: (Int64) -> Void,
+                               onBytes: (Int64) -> Void) throws -> [(src: URL, dst: URL)] {
         var pairs: [(src: URL, dst: URL)] = []
         for src in clip.companions {
             let dst = folder.appendingPathComponent(base).appendingPathExtension(src.pathExtension)
             let size = fileSize(src) ?? 0
             if FileManager.default.fileExists(atPath: dst.path), fileSize(dst) == size {
                 if mustVerify {
+                    checking(src, size * 2)
+                    defer { checking(nil, 0) }
                     guard try sameContents(src, dst, cancel: cancel, onBytes: onBytes) else {
                         throw CocoaError(.fileWriteFileExists, userInfo: [NSLocalizedDescriptionKey:
                             L("a different {0} already exists in the destination", dst.lastPathComponent)])
                     }
-                } else {
-                    onBytes(size)
                 }
+                skip(size)
             } else {
                 let hash = try copyFile(src, to: dst, hashing: mustVerify, cancel: cancel, onBytes: onBytes)
-                if mustVerify { try verify(dst, expected: hash, cancel: cancel, onBytes: onBytes) }
+                if mustVerify {
+                    checking(src, size)
+                    defer { checking(nil, 0) }
+                    try verify(dst, expected: hash, cancel: cancel, onBytes: onBytes)
+                }
             }
             pairs.append((src, dst))
         }

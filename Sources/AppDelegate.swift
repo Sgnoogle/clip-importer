@@ -36,6 +36,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             LoginItem.setEnabled(true)          // aggiorna il percorso se l'app è stata spostata
         }
 
+        state.onEject = { [weak self] volume in
+            guard let self, self.previewItems.contains(where: { $0.path.hasPrefix(volume.path + "/") }) else { return }
+            self.previewItems = []
+            if QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared() {
+                panel.reloadData()
+                panel.orderOut(nil)
+            }
+        }
         state.onWantsWindow = { [weak self] in self?.showWindow() }
 
         // ⌥ trasforma L("Import") in "Sposta", come nel Finder
@@ -198,7 +206,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         add(menu, L("Open Clip Importer"), #selector(openWindowAction))
         if let p = state.progress {
-            let item = NSMenuItem(title: L("Importing: {0}%", Int(p.fraction * 100)), action: nil, keyEquivalent: "")
+            let title = p.verificationStart == nil ? L("Importing: {0}%", Int(p.fraction * 100))
+                : L("Verifying {0}", p.currentName)
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             item.isEnabled = false
             menu.addItem(item)
         }
@@ -378,6 +388,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var previewItems: [URL] = []
 
     func toggleQuickLook() {
+        guard !state.ejecting else { return }
         let panel = QLPreviewPanel.shared()!
         if QLPreviewPanel.sharedPreviewPanelExists() && panel.isVisible {
             panel.orderOut(nil)

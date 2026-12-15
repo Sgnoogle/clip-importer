@@ -25,6 +25,9 @@ final class AppState: ObservableObject {
     private var anchor: URL?
     private var lead: URL?
     private var rangeBase: Set<URL> = []
+    @Published private(set) var ejecting = false
+    var onEject: ((URL) -> Void)?
+    private var scans: [UUID: (url: URL, task: Task<[Clip], Never>)] = [:]
     private var watcher: FolderWatcher?
     private var rescanToken: UUID?
     private var pendingRescan = false
@@ -425,6 +428,7 @@ final class AppState: ObservableObject {
     func volumeUnmounted(_ url: URL) {
         sources.removeAll { $0.id.path == url.path }
         if current?.id.path == url.path {
+            ejecting = false
             current = nil
             clips = []
             selection = []
@@ -433,7 +437,16 @@ final class AppState: ObservableObject {
         }
     }
 
+    private func scan(_ url: URL, deep: Bool) async -> [Clip] {
+        let id = UUID()
+        let task = Task.detached(priority: .userInitiated) { CardScanner.scan(url, deep: deep) }
+        scans[id] = (url, task)
+        defer { scans[id] = nil }
+        return await task.value
+    }
+
     func open(_ source: Source) {
+        guard !ejecting else { return }
         current = source
         openGeneration = UUID()
         clips = []
@@ -444,15 +457,11 @@ final class AppState: ObservableObject {
         let url = source.id
         if !source.isVolume { rememberFolder(url) }
 
-        // Schede e cartelle vengono sorvegliate: le clip nuove compaiono da sole, quelle spostate
-        // via dal Finder (⌥⌘V) spariscono da sole
-        watcher = FolderWatcher(url: url) { [weak self] in
-            Task { @MainActor in self?.scheduleRescan() }
-        }
-
+        watch(url)
         let deep = !source.isVolume
         Task { @MainActor in
-            let found = await Task.detached(priority: .userInitiated) { CardScanner.scan(url, deep: deep) }.value
+            guard !ejecting, current?.id == url else { return }
+            let found = await scan(url, deep: deep)
             guard current?.id == url else { return }
             clips = found
             scanning = false
@@ -461,7 +470,7 @@ final class AppState: ObservableObject {
 
     /// Rilegge la sorgente attuale senza perdere la selezione.
     func refresh() {
-        guard let source = current, !scanning else { return }
+        guard let source = current, !scanning, !ejecting else { return }
         guard progress == nil else { pendingRescan = true; return }
         let url = source.id
         let deep = !source.isVolume
@@ -470,7 +479,8 @@ final class AppState: ObservableObject {
             return
         }
         Task { @MainActor in
-            let found = await Task.detached(priority: .userInitiated) { CardScanner.scan(url, deep: deep) }.value
+            guard !ejecting, current?.id == url else { return }
+            let found = await scan(url, deep: deep)
             guard current?.id == url else { return }
             let ids = Set(found.map(\.id))
             clips = found
@@ -478,6 +488,15 @@ final class AppState: ObservableObject {
             if let a = anchor, !ids.contains(a) { resetRange() }
             if let l = lead, !ids.contains(l) { lead = anchor }
             rangeBase.formIntersection(ids)
+        }
+    }
+
+    private func watch(_ url: URL) {
+        watcher = FolderWatcher(url: url) { [weak self] in
+            Task { @MainActor in
+                guard let self, self.current?.id == url, !self.ejecting else { return }
+                self.scheduleRescan()
+            }
         }
     }
 
@@ -551,15 +570,39 @@ final class AppState: ObservableObject {
         destinationPath = url.path
     }
 
-    func eject() {
-        guard let source = current, source.isVolume else { return }
-        guard progress == nil else { return }
-        do {
-            try NSWorkspace.shared.unmountAndEjectDevice(at: source.id)
-        } catch {
-            alert(L("Couldn't eject “{0}”", source.name),
-                  L("Quit the apps that are using the card and try again.")
-                  + "\n\n\(error.localizedDescription)")
+    func eject(afterImport: Bool = false) {
+        guard let source = current, source.isVolume, progress == nil, !ejecting else { return }
+        let generation = openGeneration
+        ejecting = true
+        watcher = nil
+        rescanToken = nil
+        onEject?(source.id)
+        let activeScans = scans.values.filter { $0.url == source.id }.map(\.task)
+        Task { @MainActor in
+            for scan in activeScans { _ = await scan.value }
+            // Lascia alla griglia e a Quick Look il tempo di rilasciare i file.
+            let delays = [150, 350, 750, 1500]
+            for (attempt, delay) in delays.enumerated() {
+                try? await Task.sleep(for: .milliseconds(delay))
+                guard ejecting, current?.id == source.id, openGeneration == generation else { return }
+                do {
+                    try NSWorkspace.shared.unmountAndEjectDevice(at: source.id)
+                    if current?.id == source.id { volumeUnmounted(source.id) }
+                    return
+                } catch {
+                    let failure = error as NSError
+                    if failure.domain == NSOSStatusErrorDomain, failure.code == -47, attempt + 1 < delays.count { continue }
+                    ejecting = false
+                    scanning = false
+                    watch(source.id)
+                    refresh()
+                    let title = afterImport ? L("Imported, but the card couldn't be ejected")
+                                            : L("Couldn't eject “{0}”", source.name)
+                    alert(title, L("Quit the apps that are using the card and try again.")
+                          + "\n\n" + error.localizedDescription)
+                    return
+                }
+            }
         }
     }
 
@@ -636,7 +679,7 @@ final class AppState: ObservableObject {
     /// Insieme alla clip spariscono XML, miniatura, proxy e RAW abbinato.
     func deleteSelection() {
         let list = selectedClips
-        guard !list.isEmpty, progress == nil, let source = current else { NSSound.beep(); return }
+        guard !list.isEmpty, !ejecting, progress == nil, let source = current else { NSSound.beep(); return }
         if source.isVolume {
             let notImported = list.filter { !isFullyImported($0) }.count
             let a = NSAlert()
@@ -700,7 +743,7 @@ final class AppState: ObservableObject {
     func startMove() { importClips(clipsToImport, move: true) }
 
     func importClips(_ list: [Clip], move: Bool? = nil) {
-        guard !list.isEmpty, progress == nil else { return }
+        guard !list.isEmpty, !ejecting, progress == nil else { return }
         let move = move ?? deleteAfter
         var options = currentOptions
         if move {
@@ -755,7 +798,9 @@ final class AppState: ObservableObject {
         activeJob = nil
         cancelFlag = nil
         progress = nil
-        if pendingRescan || !r.deleted.isEmpty { pendingRescan = false; refresh() }
+        let shouldEject = ejectAfter && !r.cancelled && r.failed.isEmpty && volume != nil && volume == current?.id
+        if !shouldEject && (pendingRescan || !r.deleted.isEmpty) { refresh() }
+        pendingRescan = false
 
         let done = r.imported + r.skipped
         let moved = Set(r.deleted.map(\.id))
@@ -795,13 +840,7 @@ final class AppState: ObservableObject {
         if revealAfter, !r.cancelled, !r.files.isEmpty {
             NSWorkspace.shared.activateFileViewerSelecting(r.files)
         }
-        if ejectAfter, !r.cancelled, r.failed.isEmpty, let volume {
-            do {
-                try NSWorkspace.shared.unmountAndEjectDevice(at: volume)
-            } catch {
-                alert(L("Imported, but the card couldn't be ejected"), error.localizedDescription)
-            }
-        }
+        if shouldEject, current?.id == volume { eject(afterImport: true) }
     }
 
     // MARK: - Messaggi
