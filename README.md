@@ -54,9 +54,9 @@ If you shoot with a Sony camera, you've probably looked for **PlayMemories Home 
 | 🪶 **Lightweight** | Native app (SwiftUI on Mac, WPF on Windows), no dependencies to install and no tracking. Importing works offline; the Mac app can optionally check GitHub for updates. |
 | 🔄 **Updates (Mac)** | Automatic or manual GitHub release checks. Choose whether to install, postpone or skip a version; automatic checking can be disabled. |
 
-## Current development (macOS)
+## What’s new in 1.9.1 (macOS)
 
-The `main` branch includes a clearer import progress display: copying and SHA-256 verification during a move have separate progress and timing, including large clips. Card ejection now stops background scanning and previews before attempting to unmount, with an explicit ejection state in the interface. These changes are in source control and are not yet part of the downloadable release. The latest published version is still shown by the release badge above.
+Copying and SHA-256 verification during a move now have separate progress and timing, including large clips. Card ejection stops background scanning and previews before attempting to unmount, with an explicit ejection state in the interface.
 
 ## Download & install
 

@@ -1,4 +1,4 @@
-name: Windows
+name: Builds and releases
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -95,7 +95,13 @@ jobs:
             $dir = "pkg/Clip Importer"
             Remove-Item -Recurse -Force pkg -ErrorAction SilentlyContinue
             New-Item -ItemType Directory -Force $dir | Out-Null
-            Copy-Item "publish/win-$arch/ClipImporter.exe" $dir
+            $exe = Get-Item "publish/win-$arch/ClipImporter.exe"
+            if ($env:GITHUB_REF_TYPE -eq 'tag') {
+              $v = $exe.VersionInfo
+              $fileVersion = "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart)"
+              if ($fileVersion -ne $env:GITHUB_REF_NAME.TrimStart('v')) { throw "Windows $arch version mismatch: $fileVersion" }
+            }
+            Copy-Item $exe.FullName $dir
             Copy-Item windows/README-Windows.txt "$dir/README.txt"
             Copy-Item LICENSE "$dir/LICENSE.txt"
             Compress-Archive -Path $dir -DestinationPath "dist/ClipImporter-Windows-$arch.zip" -Force
@@ -112,8 +118,59 @@ jobs:
           name: ClipImporter-Windows-arm64
           path: dist/ClipImporter-Windows-arm64.zip
 
-      - name: Attach to GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
+  macos-release:
+    if: github.ref_type == 'tag'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify import and move progress
+        run: |
+          swiftc Sources/{Models,Lang,Importer}.swift Tests/ImportProgress/main.swift -o "$RUNNER_TEMP/test-clip-import"
+          "$RUNNER_TEMP/test-clip-import"
+      - name: Package and verify universal macOS download
+        run: |
+          mkdir -p "$RUNNER_TEMP/package-home/Downloads"
+          HOME="$RUNNER_TEMP/package-home" bash pacchetto.sh
+          zip="$RUNNER_TEMP/package-home/Downloads/ClipImporter.zip"
+          unzip -tq "$zip"
+          ditto -x -k "$zip" "$RUNNER_TEMP/verified"
+          app="$RUNNER_TEMP/verified/ClipImporter/Clip Importer.app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "${GITHUB_REF_NAME#v}"
+          test "$(lipo -archs "$app/Contents/MacOS/ClipImporter" | tr ' ' '\n' | sort | paste -sd ' ' -)" = "arm64 x86_64"
+          codesign --verify --deep --strict "$app"
+          cp "$zip" dist/ClipImporter.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClipImporter-macOS
+          path: dist/ClipImporter.zip
+          if-no-files-found: error
+
+  publish-release:
+    if: github.ref_type == 'tag'
+    needs: [build, macos-release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ClipImporter-*
+          path: dist
+          merge-multiple: true
+      - name: Publish only with all verified assets
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ github.ref_name }}" dist/ClipImporter-Windows-x64.zip dist/ClipImporter-Windows-arm64.zip --clobber --repo "${{ github.repository }}"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          assets=(ClipImporter.zip ClipImporter-Windows-x64.zip ClipImporter-Windows-arm64.zip)
+          for asset in "${assets[@]}"; do
+            unzip -tq "dist/$asset"
+          done
+          # Never replace an existing release or its assets.
+          gh release create "$tag" --verify-tag --draft --title "Clip Importer ${tag#v}" \
+            --notes-file "docs/releases/$tag.md" dist/ClipImporter{,-Windows-x64,-Windows-arm64}.zip
+          gh release view "$tag" --json isDraft,assets | jq -e '(.isDraft == true) and ([.assets[] | select(.size > 0) | .name] | sort == ["ClipImporter-Windows-arm64.zip","ClipImporter-Windows-x64.zip","ClipImporter.zip"])'
+          gh release edit "$tag" --draft=false --latest
+          gh release view "$tag" --json isDraft,url,assets
